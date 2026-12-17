@@ -1,0 +1,60 @@
+name: Desplegar Comunicados a Firebase Hosting
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'bf/**'
+      - '.github/workflows/deploy.yml'
+      - 'firebase.json'
+      - '.firebaserc'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Preparar el sitio (se publica bajo /comunicados/)
+        run: |
+          mkdir -p deploy/public/comunicados
+          tar --exclude='./.git' --exclude='./.github' --exclude='./bf' \
+              --exclude='./deploy' --exclude='./firebase.json' --exclude='./.firebaserc' \
+              -cf - . | tar -xf - -C deploy/public/comunicados
+          cat > deploy/public/index.html <<'HTML'
+          <!doctype html>
+          <html lang="es"><head><meta charset="utf-8">
+          <meta http-equiv="refresh" content="0; url=/comunicados/">
+          <script>location.replace("/comunicados/");</script>
+          <title>Comunicados</title></head>
+          <body><a href="/comunicados/">Ir a Comunicados</a></body></html>
+          HTML
+          cat > deploy/firebase.json <<'JSON'
+          {
+            "hosting": {
+              "public": "public",
+              "headers": [
+                {
+                  "source": "**/*.@(html|json)",
+                  "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+                },
+                {
+                  "source": "**/sw.js",
+                  "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+                }
+              ]
+            }
+          }
+          JSON
+
+      - name: Desplegar a Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_COMUNICADOSBF }}'
+          channelId: live
+          projectId: comunicadosbf
+          entryPoint: ./deploy
